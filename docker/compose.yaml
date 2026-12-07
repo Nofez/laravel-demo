@@ -1,0 +1,46 @@
+x-app: &app
+  image: ghcr.io/nofez/laravel-demo-app:${TAG:-latest}
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    mysql:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  app:
+    <<: *app
+  worker:
+    <<: *app
+    command: php artisan queue:work --tries=3
+  scheduler:
+    <<: *app
+    command: php artisan schedule:work
+  web:
+    image: ghcr.io/nofez/laravel-demo-web:${TAG:-latest}
+    ports:
+      - '80:80'
+    depends_on:
+      - app
+    restart: unless-stopped
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: laravel
+      MYSQL_USER: laravel
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost']
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+volumes:
+  dbdata:
